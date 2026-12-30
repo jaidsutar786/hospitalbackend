@@ -162,18 +162,19 @@ DATABASE_RESTORE_TEST_DATABASE = {
 }
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-GMAIL_API_CLIENT_ID = os.getenv('GMAIL_API_CLIENT_ID', '').strip()
-GMAIL_API_CLIENT_SECRET = os.getenv('GMAIL_API_CLIENT_SECRET', '').strip()
-GMAIL_API_REFRESH_TOKEN = os.getenv('GMAIL_API_REFRESH_TOKEN', '').strip()
-GMAIL_API_TIMEOUT_SECONDS = int(os.getenv('GMAIL_API_TIMEOUT_SECONDS', '10'))
+EMAIL_HOST_USER = os.getenv('DJANGO_EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('DJANGO_EMAIL_HOST_PASSWORD', '')
+EMAIL_BACKEND = os.getenv('DJANGO_EMAIL_BACKEND') or (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD) or not DEBUG
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_HOST = os.getenv('DJANGO_EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('DJANGO_EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('DJANGO_EMAIL_USE_TLS', 'True').lower() in {'1', 'true', 'yes'}
 DEFAULT_FROM_EMAIL = os.getenv(
     'DJANGO_DEFAULT_FROM_EMAIL',
-    'MediRecord <noreply@localhost>',
-).strip()
-EMAIL_BACKEND = (
-    'django.core.mail.backends.console.EmailBackend'
-    if DEBUG
-    else 'core.email_backend.GmailApiEmailBackend'
+    f'MediRecord <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'MediRecord <noreply@localhost>',
 )
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
 CORS_ALLOWED_ORIGINS = [FRONTEND_BASE_URL]
