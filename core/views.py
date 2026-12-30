@@ -113,7 +113,7 @@ class LoginView(APIView):
             max_age=int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds()),
             httponly=True,
             secure=not settings.DEBUG,
-            samesite='Lax',
+            samesite=settings.AUTH_REFRESH_COOKIE_SAMESITE,
             path=settings.AUTH_REFRESH_COOKIE_PATH,
         )
         return response
@@ -154,7 +154,7 @@ class RefreshAccessTokenView(APIView):
             max_age=int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds()),
             httponly=True,
             secure=not settings.DEBUG,
-            samesite='Lax',
+            samesite=settings.AUTH_REFRESH_COOKIE_SAMESITE,
             path=settings.AUTH_REFRESH_COOKIE_PATH,
         )
         return response
@@ -177,7 +177,7 @@ class LogoutView(APIView):
         response.delete_cookie(
             settings.AUTH_REFRESH_COOKIE_NAME,
             path=settings.AUTH_REFRESH_COOKIE_PATH,
-            samesite='Lax',
+            samesite=settings.AUTH_REFRESH_COOKIE_SAMESITE,
         )
         return response
 

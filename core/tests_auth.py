@@ -81,6 +81,41 @@ class AuthenticationApiTests(APITestCase):
         unauthorized = self.client.get(reverse('current-account'))
         self.assertEqual(unauthorized.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    @override_settings(
+        CORS_ALLOWED_ORIGINS=['https://medicorem.netlify.app'],
+        CORS_ALLOW_CREDENTIALS=True,
+        CORS_ALLOW_HEADERS=('authorization', 'content-type', 'x-hospital-id'),
+    )
+    def test_preflight_allows_netlify_origin_credentials_and_hospital_header(self):
+        response = self.client.options(
+            self.login_url,
+            HTTP_ORIGIN='https://medicorem.netlify.app',
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD='POST',
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS='authorization,content-type,x-hospital-id',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response['Access-Control-Allow-Origin'],
+            'https://medicorem.netlify.app',
+        )
+        self.assertEqual(response['Access-Control-Allow-Credentials'], 'true')
+        self.assertIn('x-hospital-id', response['Access-Control-Allow-Headers'])
+
+    @override_settings(DEBUG=False, AUTH_REFRESH_COOKIE_SAMESITE='None')
+    def test_refresh_cookie_supports_cross_site_https_frontend(self):
+        self.register_account()
+
+        response = self.client.post(
+            self.login_url,
+            {'identifier': 'asha.clinic', 'password': STRONG_PASSWORD},
+            format='json',
+        )
+
+        cookie = response.cookies[settings.AUTH_REFRESH_COOKIE_NAME]
+        self.assertEqual(cookie['samesite'], 'None')
+        self.assertTrue(cookie['secure'])
+
     def test_refresh_rotates_tokens_and_logout_blacklists_refresh(self):
         self.register_account()
         login = self.client.post(

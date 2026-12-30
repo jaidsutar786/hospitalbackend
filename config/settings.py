@@ -2,6 +2,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from corsheaders.defaults import default_headers
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -26,6 +27,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'corsheaders',
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
     'core.apps.CoreConfig',
@@ -33,6 +35,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -134,5 +137,13 @@ DEFAULT_FROM_EMAIL = os.getenv(
     f'MediRecord <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'MediRecord <noreply@localhost>',
 )
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
+CORS_ALLOWED_ORIGINS = [FRONTEND_BASE_URL]
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = (*default_headers, 'x-hospital-id')
+CSRF_TRUSTED_ORIGINS = [FRONTEND_BASE_URL]
 AUTH_REFRESH_COOKIE_NAME = 'medirecord_refresh'
 AUTH_REFRESH_COOKIE_PATH = '/api/auth/'
+AUTH_REFRESH_COOKIE_SAMESITE = os.getenv(
+    'AUTH_REFRESH_COOKIE_SAMESITE',
+    'Lax' if DEBUG else 'None',
+)
