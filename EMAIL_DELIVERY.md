@@ -1,34 +1,50 @@
-# Email delivery with Resend
+# Gmail API email delivery
 
-Production email uses Resend's HTTPS API rather than direct SMTP. The backend
-sends API requests to `https://api.resend.com/emails` over HTTPS (port 443), so
-it does not depend on outbound SMTP ports that are blocked on Render Free web
-services. Django's invitation and password-reset messages use this backend.
+Production invitation and password-reset mail is sent through the Gmail API
+over HTTPS (port 443). No custom sending domain or SMTP port is required. The
+backend uses only the `gmail.send` OAuth scope and never logs OAuth credentials,
+message bodies, recipients, or activation/reset links.
 
-## Configure Resend
+## Google setup
 
-1. Create a Resend account and verify a domain you control. A Netlify-hosted
-   subdomain is not a domain you can verify; use your own domain and add the
-   DNS records Resend provides.
-2. Create an API key in Resend. Store it only as `RESEND_API_KEY` in the
-   backend host's secret environment configuration. Never put it in React,
-   commit it, or paste it into chat.
-3. Configure `DJANGO_DEFAULT_FROM_EMAIL` with a sender on that verified domain,
-   for example `MediRecord <invites@your-domain.example>`.
-4. Optionally set `RESEND_API_TIMEOUT_SECONDS` (default: 10).
-5. Redeploy the backend. Remove obsolete `DJANGO_EMAIL_HOST`,
-   `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD`,
-   and `DJANGO_EMAIL_USE_TLS` variables from the host.
+1. In Google Cloud Console, create a project and enable the Gmail API.
+2. Configure the OAuth consent screen. Add the Gmail account that will send
+   MediRecord mail as a test user while the app is in Testing status.
+3. Add the scope `https://www.googleapis.com/auth/gmail.send`.
+4. Create a Web application OAuth client and add this authorized redirect URI:
+   `https://developers.google.com/oauthplayground`.
+5. In Google's OAuth 2.0 Playground, open settings and enable **Use your own
+   OAuth credentials**. Enter the OAuth client ID and secret, request only the
+   `gmail.send` scope, authorize the same Gmail account that will be the sender,
+   and exchange the authorization code for tokens. Copy the refresh token
+   directly into the backend host's secret environment configuration.
+6. Configure the backend environment:
+   - `GMAIL_API_CLIENT_ID`
+   - `GMAIL_API_CLIENT_SECRET`
+   - `GMAIL_API_REFRESH_TOKEN`
+   - `DJANGO_DEFAULT_FROM_EMAIL`, using the Gmail account authorized above
+   - optionally `GMAIL_API_TIMEOUT_SECONDS` (default: 10)
+7. Redeploy the backend and test an invitation to an address you control.
 
-The API key is required when sending. The sender must be verified by Resend;
-the application does not silently fall back to SMTP or the console in
-production. Provider response bodies, API keys, recipient addresses, and
-message contents are not logged by the custom backend.
+Never put these values in React, source control, or chat. Remove obsolete
+`RESEND_API_KEY` and `DJANGO_EMAIL_*` settings from the host. The From address
+must be the authorized Gmail mailbox or a Gmail **Send mail as** alias already
+configured for that account.
 
-For local development, Django uses the console email backend when
-`DJANGO_DEBUG=True`. It prints email bodies and activation links to the local
-server terminal, so use only test accounts and do not expose that terminal.
+## Google OAuth limitations
 
-If a send fails, the backend raises a sanitized delivery error and the
-invitation transaction is rolled back. Check the email provider dashboard and
-backend logs for the HTTP status; do not enable Django `DEBUG` in production.
+Google classifies `gmail.send` as a sensitive scope. Public production use may
+require Google OAuth app verification. An External OAuth app left in Testing
+has short-lived refresh-token behavior (typically seven days), so it is only a
+development/test setup and may need reauthorization. Google may also display
+an unverified-app warning during testing. Review Google's current verification
+requirements before relying on this for a production hospital service.
+
+Gmail sending quotas and anti-abuse limits still apply. The application cannot
+send while the refresh token is expired/revoked or Google denies the scope.
+Provider errors are returned as sanitized status/errors; response bodies and
+tokens are not logged.
+
+For local development with `DJANGO_DEBUG=True`, Django uses the console
+backend and prints messages, including one-time links, to the local server
+terminal. Use test accounts only and do not expose that terminal.

@@ -162,8 +162,10 @@ DATABASE_RESTORE_TEST_DATABASE = {
 }
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
-RESEND_API_TIMEOUT_SECONDS = int(os.getenv('RESEND_API_TIMEOUT_SECONDS', '10'))
+GMAIL_API_CLIENT_ID = os.getenv('GMAIL_API_CLIENT_ID', '').strip()
+GMAIL_API_CLIENT_SECRET = os.getenv('GMAIL_API_CLIENT_SECRET', '').strip()
+GMAIL_API_REFRESH_TOKEN = os.getenv('GMAIL_API_REFRESH_TOKEN', '').strip()
+GMAIL_API_TIMEOUT_SECONDS = int(os.getenv('GMAIL_API_TIMEOUT_SECONDS', '10'))
 DEFAULT_FROM_EMAIL = os.getenv(
     'DJANGO_DEFAULT_FROM_EMAIL',
     'MediRecord <noreply@localhost>',
@@ -171,7 +173,7 @@ DEFAULT_FROM_EMAIL = os.getenv(
 EMAIL_BACKEND = (
     'django.core.mail.backends.console.EmailBackend'
     if DEBUG
-    else 'core.email_backend.ResendEmailBackend'
+    else 'core.email_backend.GmailApiEmailBackend'
 )
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
 CORS_ALLOWED_ORIGINS = [FRONTEND_BASE_URL]
