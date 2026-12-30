@@ -38,6 +38,8 @@ from core.prescription_views import (
     PrescriptionListCreateView,
     PrescriptionMedicineSearchView,
 )
+from core.offline_views import OfflineSyncView
+from core.document_views import PatientDocumentDownloadView, PatientDocumentListCreateView
 
 urlpatterns = [
     path('health/', health_check, name='health-check'),
@@ -45,6 +47,17 @@ urlpatterns = [
     path('patients/', PatientListCreateView.as_view(), name='patient-list'),
     path('patients/<uuid:patient_id>/', PatientDetailView.as_view(), name='patient-detail'),
     path('patients/<uuid:patient_id>/history/', PatientVisitHistoryView.as_view(), name='patient-history'),
+    path(
+        'patients/<uuid:patient_id>/documents/',
+        PatientDocumentListCreateView.as_view(),
+        name='patient-documents',
+    ),
+    path(
+        'patient-documents/<uuid:document_id>/download/',
+        PatientDocumentDownloadView.as_view(),
+        name='patient-document-download',
+    ),
+    path('offline/sync/', OfflineSyncView.as_view(), name='offline-sync'),
     path('visits/', HospitalVisitListCreateView.as_view(), name='visit-list'),
     path('visits/doctors/', HospitalDoctorListView.as_view(), name='visit-doctors'),
     path('visits/<uuid:visit_id>/', VisitDetailView.as_view(), name='visit-detail'),

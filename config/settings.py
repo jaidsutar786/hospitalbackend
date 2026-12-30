@@ -40,6 +40,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'core.monitoring.PrivacySafeApiMonitoringMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -89,6 +90,21 @@ REST_FRAMEWORK = {
     ),
 }
 
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'loggers': {
+        'core.monitoring': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+    },
+}
+
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
@@ -120,6 +136,30 @@ USE_TZ = True
 STATIC_URL = 'static/'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+PRIVATE_DOCUMENT_ROOT = Path(os.getenv(
+    'PRIVATE_DOCUMENT_ROOT',
+    str(BASE_DIR.parent / 'private-media'),
+))
+PRIVATE_DOCUMENT_RESTORE_TEST_ROOT = Path(os.getenv(
+    'PRIVATE_DOCUMENT_RESTORE_TEST_ROOT',
+    str(BASE_DIR.parent / '.private-documents-restore_test'),
+))
+DATABASE_BACKUP_DIR = Path(os.getenv(
+    'DATABASE_BACKUP_DIR',
+    str(BASE_DIR.parent / '.private-backups'),
+))
+DATABASE_BACKUP_ENCRYPTION_KEY = os.getenv('DATABASE_BACKUP_ENCRYPTION_KEY', '')
+DATABASE_BACKUP_FREQUENCY_HOURS = int(os.getenv('DATABASE_BACKUP_FREQUENCY_HOURS', '24'))
+DATABASE_BACKUP_RETENTION_DAYS = int(os.getenv('DATABASE_BACKUP_RETENTION_DAYS', '30'))
+DATABASE_BACKUP_PG_DUMP = os.getenv('DATABASE_BACKUP_PG_DUMP', 'pg_dump')
+DATABASE_BACKUP_PG_RESTORE = os.getenv('DATABASE_BACKUP_PG_RESTORE', 'pg_restore')
+DATABASE_RESTORE_TEST_DATABASE = {
+    'NAME': os.getenv('DATABASE_RESTORE_TEST_NAME', ''),
+    'USER': os.getenv('DATABASE_RESTORE_TEST_USER', ''),
+    'PASSWORD': os.getenv('DATABASE_RESTORE_TEST_PASSWORD', ''),
+    'HOST': os.getenv('DATABASE_RESTORE_TEST_HOST', ''),
+    'PORT': os.getenv('DATABASE_RESTORE_TEST_PORT', '5432'),
+}
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 EMAIL_HOST_USER = os.getenv('DJANGO_EMAIL_HOST_USER', '')

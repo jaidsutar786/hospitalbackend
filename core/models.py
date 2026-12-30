@@ -8,6 +8,9 @@ from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
+from core.private_storage import PrivateDocumentStorage
+
+private_document_storage = PrivateDocumentStorage()
 
 
 def hospital_logo_upload_path(instance, filename):
@@ -249,6 +252,65 @@ class StaffAuditLog(models.Model):
 
     def __str__(self):
         return f'{self.hospital_id} - {self.action}'
+
+
+class OfflineSyncOperation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hospital = models.ForeignKey(
+        Hospital,
+        on_delete=models.CASCADE,
+        related_name='offline_sync_operations',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='offline_sync_operations',
+    )
+    operation_id = models.UUIDField()
+    operation_type = models.CharField(max_length=32)
+    payload_hash = models.CharField(max_length=64)
+    result_id = models.CharField(max_length=36)
+    response_status = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=('hospital', 'user', 'operation_id'),
+                name='core_unique_offline_sync_operation',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=('hospital', 'created_at'),
+                name='core_offsync_hosp_time',
+            ),
+        ]
+
+
+class DatabaseBackupRun(models.Model):
+    class Status(models.TextChoices):
+        RUNNING = 'running', 'Running'
+        SUCCEEDED = 'succeeded', 'Succeeded'
+        FAILED = 'failed', 'Failed'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    status = models.CharField(max_length=16, choices=Status.choices, db_index=True)
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    file_name = models.CharField(max_length=255, blank=True)
+    bytes_written = models.PositiveBigIntegerField(default=0)
+    documents_file_name = models.CharField(max_length=255, blank=True)
+    documents_bytes_written = models.PositiveBigIntegerField(default=0)
+    error_code = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=('status', 'started_at'),
+                name='core_dbbackup_status_time',
+            ),
+        ]
 
 
 class Patient(models.Model):
@@ -567,3 +629,83 @@ class PrescriptionItem(models.Model):
 
     def __str__(self):
         return self.medicine_name
+
+
+def patient_document_upload_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+    return (
+        f'patient-documents/{instance.hospital_id}/{instance.patient_id}/'
+        f'{uuid.uuid4().hex}{extension}'
+    )
+
+
+class PatientDocument(models.Model):
+    class ContentType(models.TextChoices):
+        PDF = 'application/pdf', 'PDF'
+        JPEG = 'image/jpeg', 'JPEG'
+        PNG = 'image/png', 'PNG'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hospital = models.ForeignKey(
+        Hospital,
+        on_delete=models.CASCADE,
+        related_name='patient_documents',
+    )
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name='documents',
+    )
+    visit = models.ForeignKey(
+        Visit,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='documents',
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='uploaded_patient_documents',
+    )
+    file = models.FileField(
+        storage=private_document_storage,
+        upload_to=patient_document_upload_path,
+        max_length=255,
+    )
+    original_filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=32, choices=ContentType.choices)
+    file_size = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=('hospital', 'patient', 'created_at'),
+                name='core_pdoc_hosp_patient_time',
+            ),
+        ]
+
+
+class PatientDocumentAccessLog(models.Model):
+    class Action(models.TextChoices):
+        UPLOADED = 'uploaded', 'Uploaded'
+        DOWNLOADED = 'downloaded', 'Downloaded'
+
+    hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    document = models.ForeignKey(
+        PatientDocument,
+        on_delete=models.PROTECT,
+        related_name='access_logs',
+    )
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    action = models.CharField(max_length=16, choices=Action.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=('hospital', 'created_at'),
+                name='core_pdocaudit_hosp_time',
+            ),
+        ]

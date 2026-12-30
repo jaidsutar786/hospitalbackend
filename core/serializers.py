@@ -1,12 +1,15 @@
 import hashlib
 import hmac
+import os
 from decimal import Decimal
+from pathlib import PurePosixPath
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import RegexValidator
 from django.utils import timezone
+from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
 from core.models import (
@@ -15,6 +18,7 @@ from core.models import (
     HospitalMembership,
     MembershipRole,
     Patient,
+    PatientDocument,
     Prescription,
     PrescriptionItem,
     StaffInvitation,
@@ -142,6 +146,58 @@ class HospitalLogoUpdateSerializer(serializers.ModelSerializer):
         if previous_logo_name and previous_logo_name != instance.logo.name:
             instance.logo.storage.delete(previous_logo_name)
         return instance
+
+
+class PatientDocumentUploadSerializer(serializers.Serializer):
+    file = serializers.FileField(write_only=True)
+    visit_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate_file(self, upload):
+        if upload.size > 10 * 1024 * 1024:
+            raise serializers.ValidationError('Patient documents must be 10 MB or smaller.')
+
+        filename = PurePosixPath(str(upload.name).replace('\\', '/')).name
+        extension = os.path.splitext(filename)[1].lower()
+        try:
+            header = upload.read(8)
+            upload.seek(0)
+            if extension == '.pdf' and header.startswith(b'%PDF-'):
+                content_type = PatientDocument.ContentType.PDF
+            elif extension in {'.jpg', '.jpeg'} and header.startswith(b'\xff\xd8\xff'):
+                content_type = PatientDocument.ContentType.JPEG
+                self._validate_image(upload, {'JPEG'})
+            elif extension == '.png' and header.startswith(b'\x89PNG\r\n\x1a\n'):
+                content_type = PatientDocument.ContentType.PNG
+                self._validate_image(upload, {'PNG'})
+            else:
+                raise serializers.ValidationError('Upload a valid PDF, JPEG, or PNG document.')
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+            raise serializers.ValidationError(
+                'Upload a valid PDF, JPEG, or PNG document.'
+            ) from error
+        finally:
+            upload.seek(0)
+
+        safe_name = ''.join(
+            character for character in filename
+            if character.isprintable() and character not in '/\\'
+        ).strip()
+        if not safe_name:
+            safe_name = f'document{extension}'
+        self.content_type = content_type
+        self.original_filename = safe_name[:255]
+        return upload
+
+    @staticmethod
+    def _validate_image(upload, allowed_formats):
+        with Image.open(upload) as image:
+            if image.format not in allowed_formats:
+                raise serializers.ValidationError('The file contents do not match its extension.')
+            width, height = image.size
+            if width > 10000 or height > 10000 or width * height > 40_000_000:
+                raise serializers.ValidationError('The image dimensions are too large.')
+            image.verify()
+        upload.seek(0)
 
 
 class HospitalStatusActionSerializer(serializers.Serializer):
